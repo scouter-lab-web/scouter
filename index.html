@@ -1,0 +1,188 @@
+ 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCOUTER</title>
+<style>
+body{
+  background:#050d08;
+  color:#39ff88;
+  font-family:monospace;
+  padding:16px;
+}
+h1{
+  font-size:42px;
+  letter-spacing:5px;
+  text-shadow:0 0 15px #00ff66;
+}
+.panel{
+  border:1px solid #39ff88;
+  padding:16px;
+  margin:18px 0;
+  border-radius:10px;
+}
+button,input,select{
+  background:#10291b;
+  color:#39ff88;
+  border:1px solid #39ff88;
+  border-radius:6px;
+  padding:12px;
+  margin:8px 0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+button{width:100%;font-size:16px}
+pre{
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+</style>
+</head>
+<body>
+
+<h1>SCOUTER</h1>
+<p>戦闘力たったの5か、ゴミめ</p>
+<p>Ver.0.1 DATA SYSTEM</p>
+
+<div class="panel">
+SYSTEM ONLINE
+<p>競馬データ読み込み</p>
+<input type="file" id="files"
+accept=".csv" multiple>
+<p>文字コード</p>
+<select id="encoding">
+<option value="utf-8">UTF-8</option>
+<option value="shift_jis">Shift-JIS</option>
+</select>
+<button id="start" onclick="scan()">
+データ解析開始
+</button>
+</div>
+
+<div class="panel">
+解析結果
+<pre id="result">データ待機中...</pre>
+</div>
+
+<div class="panel">
+競馬場適性：準備中<br>
+距離適性：準備中<br>
+馬場適性：準備中<br>
+持ち時計：準備中<br>
+脚質分析：準備中<br>
+騎手分析：準備中<br>
+戦闘力計算：準備中<br>
+過去レース検証：準備中
+</div>
+
+<script>
+async function inspect(file,encoding,progress){
+  const decoder=new TextDecoder(encoding);
+  let header=null,row=[],field="";
+  let quoted=false,pending=false,cr=false;
+  let count=0,badDate=0,badRows=0,dateCol=-1;
+  function finishRow(){
+    row.push(field);
+    field="";
+    if(row.some(v=>v!=="")){
+      if(!header){
+        header=row.map(v=>v.trim());
+        dateCol=header.indexOf("date");
+      }else{
+        count++;
+        if(row.length!==header.length)badRows++;
+        if(dateCol>=0){
+          let d=row[dateCol]||"";
+          let t=new Date(d+"T00:00:00Z");
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||
+            isNaN(t.getTime())||
+            t.toISOString().slice(0,10)!==d)
+            badDate++;
+        }
+      }
+    }
+    row=[];
+  }
+  function parse(text){
+    for(const c of text){
+      if(quoted){
+        if(pending){
+          if(c==='"'){
+            field+='"';pending=false;continue;
+          }
+          quoted=false;pending=false;
+        }else{
+          if(c==='"')pending=true;
+          else field+=c;
+          continue;
+        }
+      }
+      if(cr){
+        cr=false;
+        if(c==='\n')continue;
+      }
+      if(c==='"'&&field==="")quoted=true;
+      else if(c===','){row.push(field);field="";}
+      else if(c==='\n'||c==='\r'){
+        finishRow();cr=c==='\r';
+      }else field+=c;
+    }
+  }
+  const chunk=1024*1024;
+  for(let p=0;p<file.size;p+=chunk){
+    const buf=await file.slice(p,p+chunk).arrayBuffer();
+    parse(decoder.decode(buf,{stream:true}));
+    progress(Math.min(100,
+      Math.round((p+chunk)/file.size*100)));
+  }
+  parse(decoder.decode());
+  if(quoted&&!pending)throw Error("CSVの引用符が閉じていません");
+  if(field||row.length)finishRow();
+  const h=header||[];
+  let type="不明";
+  if(h.includes("race_id")){
+    if(h.includes("horse_id"))type="馬の個別戦績";
+    else if(h.includes("payout"))type="払戻金";
+    else if(h.includes("distance"))type="レース情報";
+  }
+  return [
+    file.name,
+    "種類："+type,
+    "容量："+(file.size/1048576).toFixed(2)+" MB",
+    "件数："+count.toLocaleString(),
+    "列数不一致："+badRows,
+    "不正な日付："+(dateCol<0?"対象外":badDate),
+    "項目："+h.join(" / ")
+  ].join("\n");
+}
+
+async function scan(){
+  const files=document.getElementById("files").files;
+  const result=document.getElementById("result");
+  const button=document.getElementById("start");
+  const encoding=document.getElementById("encoding").value;
+  if(!files.length){
+    result.textContent="CSVを選択してください";
+    return;
+  }
+  button.disabled=true;
+  let log="";
+  try{
+    for(const file of files){
+      let info=await inspect(file,encoding,p=>{
+        result.textContent=log+"\n解析中："+file.name+" "+p+"%";
+      });
+      log+=info+"\n\n";
+    }
+    result.textContent=log+"検査完了";
+  }catch(e){
+    result.textContent=log+"エラー："+e.message;
+  }finally{
+    button.disabled=false;
+  }
+}
+</script>
+</body>
+</html>
