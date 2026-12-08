@@ -1,187 +1,416 @@
- 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCOUTER</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCOUTER Ver.0.2</title>
 <style>
+*{box-sizing:border-box}
 body{
-  background:#050d08;
-  color:#39ff88;
-  font-family:monospace;
-  padding:16px;
+ background:#050d08;color:#39ff88;
+ font-family:monospace;padding:16px;
+ margin:0
 }
 h1{
-  font-size:42px;
-  letter-spacing:5px;
-  text-shadow:0 0 15px #00ff66;
+ font-size:42px;letter-spacing:5px;
+ text-shadow:0 0 15px #00ff66
 }
+h2{font-size:19px}
 .panel{
-  border:1px solid #39ff88;
-  padding:16px;
-  margin:18px 0;
-  border-radius:10px;
+ border:1px solid #39ff88;
+ padding:16px;margin:18px 0;
+ border-radius:10px
 }
-button,input,select{
-  background:#10291b;
-  color:#39ff88;
-  border:1px solid #39ff88;
-  border-radius:6px;
-  padding:12px;
-  margin:8px 0;
-  max-width:100%;
-  box-sizing:border-box;
+input,button,select{
+ background:#10291b;color:#39ff88;
+ border:1px solid #39ff88;
+ border-radius:6px;padding:12px;
+ width:100%;margin:8px 0;
+ font-size:16px
 }
-button{width:100%;font-size:16px}
-pre{
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
+button:disabled{opacity:.5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{
+ border-collapse:collapse;width:100%;
+ font-size:13px;white-space:nowrap
 }
+td,th{
+ border-bottom:1px solid #245c38;
+ padding:9px;text-align:left
+}
+small{color:#9ac8ab}
 </style>
 </head>
 <body>
-
 <h1>SCOUTER</h1>
 <p>戦闘力たったの5か、ゴミめ</p>
-<p>Ver.0.1 DATA SYSTEM</p>
+<p>Ver.0.2 HORSE ANALYSIS</p>
 
 <div class="panel">
-SYSTEM ONLINE
-<p>競馬データ読み込み</p>
-<input type="file" id="files"
-accept=".csv" multiple>
-<p>文字コード</p>
+<h2>DATA SYSTEM ONLINE</h2>
+馬の個別戦績
+<input type="file" id="results" accept=".csv">
+レース情報
+<input type="file" id="races" accept=".csv">
+払戻金情報（検査用・任意）
+<input type="file" id="payouts" accept=".csv">
+文字コード
 <select id="encoding">
 <option value="utf-8">UTF-8</option>
 <option value="shift_jis">Shift-JIS</option>
 </select>
-<button id="start" onclick="scan()">
-データ解析開始
-</button>
+<button onclick="checkFiles()">データ検査</button>
+<small>CSVは外部に送信しません。
+ページを閉じると再選択が必要です。</small>
 </div>
 
 <div class="panel">
-解析結果
-<pre id="result">データ待機中...</pre>
+<h2>個体検索</h2>
+<input id="name" placeholder="馬名を正確に入力">
+<button onclick="searchHorse()">スキャン開始</button>
+<pre id="status">検索待機中...</pre>
 </div>
 
-<div class="panel">
-競馬場適性：準備中<br>
-距離適性：準備中<br>
-馬場適性：準備中<br>
-持ち時計：準備中<br>
-脚質分析：準備中<br>
-騎手分析：準備中<br>
-戦闘力計算：準備中<br>
-過去レース検証：準備中
-</div>
+<div id="output"></div>
 
 <script>
-async function inspect(file,encoding,progress){
-  const decoder=new TextDecoder(encoding);
-  let header=null,row=[],field="";
-  let quoted=false,pending=false,cr=false;
-  let count=0,badDate=0,badRows=0,dateCol=-1;
-  function finishRow(){
-    row.push(field);
-    field="";
-    if(row.some(v=>v!=="")){
-      if(!header){
-        header=row.map(v=>v.trim());
-        dateCol=header.indexOf("date");
-      }else{
-        count++;
-        if(row.length!==header.length)badRows++;
-        if(dateCol>=0){
-          let d=row[dateCol]||"";
-          let t=new Date(d+"T00:00:00Z");
-          if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||
-            isNaN(t.getTime())||
-            t.toISOString().slice(0,10)!==d)
-            badDate++;
-        }
-      }
+const $=id=>document.getElementById(id);
+let busy=false;
+
+async function readCSV(file,onRow,onProgress){
+ const decoder=new TextDecoder($("encoding").value);
+ let header=null,row=[],field="";
+ let quoted=false,pending=false,cr=false;
+ let count=0,bad=0;
+ let badDate=0;
+
+ function finish(){
+  row.push(field);field="";
+  if(row.some(v=>v!=="")){
+   if(!header){
+    header=row.map(v=>v.trim());
+   }else{
+    count++;
+    if(row.length!==header.length){
+     bad++;
+    }else{
+     const obj=Object.create(null);
+     header.forEach((h,i)=>obj[h]=row[i]);
+     if("date" in obj&&!validDate(obj.date))
+      badDate++;
+     onRow(obj);
     }
-    row=[];
+   }
   }
-  function parse(text){
-    for(const c of text){
-      if(quoted){
-        if(pending){
-          if(c==='"'){
-            field+='"';pending=false;continue;
-          }
-          quoted=false;pending=false;
-        }else{
-          if(c==='"')pending=true;
-          else field+=c;
-          continue;
-        }
-      }
-      if(cr){
-        cr=false;
-        if(c==='\n')continue;
-      }
-      if(c==='"'&&field==="")quoted=true;
-      else if(c===','){row.push(field);field="";}
-      else if(c==='\n'||c==='\r'){
-        finishRow();cr=c==='\r';
-      }else field+=c;
+  row=[];
+ }
+
+ function parse(text){
+  for(const c of text){
+   if(quoted){
+    if(pending){
+     if(c==='"'){
+      field+='"';pending=false;continue;
+     }
+     quoted=false;pending=false;
+    }else{
+     if(c==='"')pending=true;
+     else field+=c;
+     continue;
     }
+   }
+   if(cr){
+    cr=false;
+    if(c==='\n')continue;
+   }
+   if(c==='"'&&field==="")quoted=true;
+   else if(c===','){
+    row.push(field);field="";
+   }else if(c==='\n'||c==='\r'){
+    finish();cr=c==='\r';
+   }else field+=c;
   }
-  const chunk=1024*1024;
-  for(let p=0;p<file.size;p+=chunk){
-    const buf=await file.slice(p,p+chunk).arrayBuffer();
-    parse(decoder.decode(buf,{stream:true}));
-    progress(Math.min(100,
-      Math.round((p+chunk)/file.size*100)));
-  }
-  parse(decoder.decode());
-  if(quoted&&!pending)throw Error("CSVの引用符が閉じていません");
-  if(field||row.length)finishRow();
-  const h=header||[];
-  let type="不明";
-  if(h.includes("race_id")){
-    if(h.includes("horse_id"))type="馬の個別戦績";
-    else if(h.includes("payout"))type="払戻金";
-    else if(h.includes("distance"))type="レース情報";
-  }
-  return [
-    file.name,
-    "種類："+type,
-    "容量："+(file.size/1048576).toFixed(2)+" MB",
-    "件数："+count.toLocaleString(),
-    "列数不一致："+badRows,
-    "不正な日付："+(dateCol<0?"対象外":badDate),
-    "項目："+h.join(" / ")
-  ].join("\n");
+ }
+
+ const size=1024*1024;
+ for(let p=0;p<file.size;p+=size){
+  const buf=await file.slice(p,p+size).arrayBuffer();
+  parse(decoder.decode(buf,{stream:true}));
+  onProgress(Math.min(100,
+   Math.round((p+size)/file.size*100)));
+ }
+ parse(decoder.decode());
+ if(quoted&&!pending)
+  throw Error("CSVの引用符が閉じていません");
+ if(field||row.length)finish();
+ return {header:header||[],count,bad,badDate};
 }
 
-async function scan(){
-  const files=document.getElementById("files").files;
-  const result=document.getElementById("result");
-  const button=document.getElementById("start");
-  const encoding=document.getElementById("encoding").value;
-  if(!files.length){
-    result.textContent="CSVを選択してください";
-    return;
+function validDate(s){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s||""))
+  return false;
+ const d=new Date(s+"T00:00:00Z");
+ return !isNaN(d.getTime())&&
+  d.toISOString().slice(0,10)===s;
+}
+
+function norm(s){
+ return String(s||"").normalize("NFKC")
+ .replace(/\s/g,"").trim();
+}
+
+function lock(v){
+ busy=v;
+ document.querySelectorAll("button,input,select")
+ .forEach(e=>e.disabled=v);
+}
+
+function requireCols(info,cols){
+ if(!cols.every(c=>info.header.includes(c)))
+  throw Error("CSVの種類が違うか、必要な列がありません");
+}
+
+async function checkFiles(){
+ if(busy)return;
+ const files=["results","races","payouts"]
+ .map(id=>$(id).files[0]).filter(Boolean);
+ if(!files.length){
+  $("status").textContent="CSVを選択してください";
+  return;
+ }
+ lock(true);
+ let log="";
+ try{
+  for(const f of files){
+   const info=await readCSV(f,()=>{},p=>{
+    $("status").textContent=log+
+    f.name+" 検査中 "+p+"%";
+   });
+   log+=f.name+"\n件数："+info.count+
+   "\n列数不一致："+info.bad+
+   "\n不正日付："+(
+    info.header.includes("date")?
+    info.badDate:"対象外")+"\n\n";
   }
-  button.disabled=true;
-  let log="";
-  try{
-    for(const file of files){
-      let info=await inspect(file,encoding,p=>{
-        result.textContent=log+"\n解析中："+file.name+" "+p+"%";
-      });
-      log+=info+"\n\n";
-    }
-    result.textContent=log+"検査完了";
-  }catch(e){
-    result.textContent=log+"エラー："+e.message;
-  }finally{
-    button.disabled=false;
+  $("status").textContent=log+"検査完了";
+ }catch(e){
+  $("status").textContent=log+"ERROR: "+e.message;
+ }finally{lock(false)}
+}
+
+function esc(s){
+ return String(s??"")
+ .replace(/&/g,"&amp;")
+ .replace(/</g,"&lt;")
+ .replace(/>/g,"&gt;")
+ .replace(/"/g,"&quot;")
+ .replace(/'/g,"&#39;");
+}
+
+function rank(r){
+ const s=String(r.rank||"").trim();
+ return /^[1-9]\d*$/.test(s)?Number(s):null;
+}
+
+function stats(rows){
+ const a=rows.map(rank).filter(n=>n!==null);
+ const n=a.length;
+ const w=a.filter(x=>x===1).length;
+ const q=a.filter(x=>x<=2).length;
+ const p=a.filter(x=>x<=3).length;
+ const pct=x=>n?(100*x/n).toFixed(1)+"%":"--";
+ return [n,w,pct(w),pct(q),pct(p)];
+}
+
+function table(headers,rows){
+ return '<div class="scroll"><table><thead><tr>'+
+ headers.map(x=>"<th>"+esc(x)+"</th>").join("")+
+ "</tr></thead><tbody>"+
+ rows.map(r=>"<tr>"+r.map(x=>
+ "<td>"+esc(x)+"</td>").join("")+"</tr>").join("")+
+ "</tbody></table></div>";
+}
+
+function panel(title,body){
+ return '<div class="panel"><h2>'+
+ esc(title)+"</h2>"+body+"</div>";
+}
+
+function grouped(rows,key){
+ const m=new Map();
+ for(const r of rows){
+  const k=key(r)||"不明";
+  if(!m.has(k))m.set(k,[]);
+  m.get(k).push(r);
+ }
+ return [...m.entries()]
+ .sort((a,b)=>b[1].length-a[1].length)
+ .map(([k,v])=>[k,...stats(v)]);
+}
+
+function seconds(s){
+ const m=String(s||"").trim()
+ .match(/^(\d+):([0-5]\d(?:\.\d+)?)$/);
+ return m?Number(m[1])*60+Number(m[2]):NaN;
+}
+
+async function searchHorse(){
+ if(busy)return;
+ const name=norm($("name").value);
+ const rf=$("results").files[0];
+ const cf=$("races").files[0];
+
+ if(!name||!rf||!cf){
+  $("status").textContent=
+  "馬名・個別戦績CSV・レース情報CSVを指定してください";
+  return;
+ }
+
+ lock(true);
+ $("output").innerHTML="";
+ try{
+  const hits=[];
+  const info=await readCSV(rf,r=>{
+   if(norm(r.horse_name)===name)hits.push(r);
+  },p=>{
+   $("status").textContent=
+   "個別戦績を検索中 "+p+"%";
+  });
+
+  requireCols(info,["horse_name","horse_id",
+   "race_id","rank","time","passing"]);
+
+  if(!hits.length){
+   $("status").textContent="該当馬が見つかりません";
+   return;
   }
+
+  const ids=new Set(hits.map(r=>r.race_id));
+  const races=new Map();
+  const ambiguous=new Set();
+
+  const ri=await readCSV(cf,r=>{
+   if(ids.has(r.race_id)){
+    if(races.has(r.race_id)){
+     const old=races.get(r.race_id);
+     if(JSON.stringify(old)!==JSON.stringify(r))
+      ambiguous.add(r.race_id);
+    }else races.set(r.race_id,r);
+   }
+  },p=>{
+   $("status").textContent=
+   "レース情報を照合中 "+p+"%";
+  });
+
+  requireCols(ri,["race_id","date","venue",
+   "distance","course_type","track_condition"]);
+
+  const horses=new Map();
+  let missing=0,unknownId=0;
+
+  for(const r of hits){
+   if(!String(r.horse_id||"").trim()){
+    unknownId++;continue;
+   }
+   const c=ambiguous.has(r.race_id)?
+    null:races.get(r.race_id);
+   if(!c)missing++;
+   r.meta=c||{};
+   if(!horses.has(r.horse_id))
+    horses.set(r.horse_id,[]);
+   horses.get(r.horse_id).push(r);
+  }
+
+  let html="";
+  for(const [id,rows] of horses){
+   const first=rows[0];
+   const heads=["条件","完走着順数","勝数",
+    "勝率","連対率","3着内率"];
+
+   html+=panel(first.horse_name,
+    "<p>HORSE ID: "+esc(id)+"</p>"+
+    "<p>戦績件数："+rows.length+"</p>"+
+    table(heads,[["全体",...stats(rows)]])+
+    "<small>着順が数値の行を集計</small>");
+
+   html+=panel("競馬場別成績",
+    table(heads,grouped(rows,r=>r.meta.venue)));
+
+   html+=panel("距離別成績",
+    table(heads,grouped(rows,r=>
+     r.meta.distance?
+     (r.meta.course_type||"?")+
+     r.meta.distance+"m":"不明")));
+
+   html+=panel("馬場別成績",
+    table(heads,grouped(rows,r=>
+     r.meta.track_condition)));
+
+   const best=new Map();
+   for(const r of rows){
+    const c=r.meta;
+    const t=seconds(r.time);
+    if(!c.venue||!c.distance||
+     !c.course_type||!c.track_condition||
+     !Number.isFinite(t)||rank(r)===null)continue;
+    const k=[c.venue,c.course_type,
+     c.distance+"m",c.track_condition].join(" ");
+    if(!best.has(k)||t<best.get(k).t)
+     best.set(k,{t,time:r.time});
+   }
+
+   html+=panel("条件別持ち時計",
+    table(["条件","最速タイム"],
+     [...best].map(([k,v])=>[k,v.time])));
+
+   let passing=[0,0,0,0];
+   for(const r of rows){
+    const m=String(r.passing||"")
+     .trim().match(/^([1-9]\d*)/);
+    if(!m)continue;
+    const n=Number(m[1]);
+    passing[n===1?0:n<=3?1:n<=6?2:3]++;
+   }
+
+   html+=panel("脚質傾向",
+    table(["最初の記録通過順位","回数"],[
+     ["1番手",passing[0]],
+     ["2〜3番手",passing[1]],
+     ["4〜6番手",passing[2]],
+     ["7番手以下",passing[3]]
+    ])+
+    "<small>頭数や展開を補正していない参考値</small>");
+
+   html+=panel("全戦績",
+    "<small>CSV記載順・開催日未検証</small>"+
+    table(["日付原文","競馬場","距離",
+     "馬場","着順","時計","通過順位",
+     "上がり","騎手","レースID"],
+     rows.map(r=>[
+      r.meta.date||"?",
+      r.meta.venue||"?",
+      r.meta.distance||"?",
+      r.meta.track_condition||"?",
+      r.rank,r.time,r.passing,r.last_3f,
+      r.jockey_name,r.race_id
+     ])));
+  }
+
+  $("output").innerHTML=html;
+  $("status").textContent=
+   "SCAN COMPLETE\n"+
+   "該当戦績："+hits.length+"件\n"+
+   "該当馬ID："+horses.size+"頭\n"+
+   "照合できない戦績："+missing+"件\n"+
+   "馬IDなし："+unknownId+"件\n"+
+   "戦績CSVの列不一致："+info.bad+"件\n"+
+   "レースCSVの列不一致："+ri.bad+"件\n"+
+   "開催日は未検証です。";
+ }catch(e){
+  $("status").textContent="ERROR: "+e.message;
+ }finally{lock(false)}
 }
 </script>
 </body>
