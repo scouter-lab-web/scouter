@@ -57,5 +57,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SCOUTER-JRA-DATA
-          path: batch_output/
+          path: |
+            batch_output/*.csv
+            batch_output/*.json
+            batch_output/*.txt
           retention-days: 7
