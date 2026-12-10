@@ -1,0 +1,41 @@
+name: SCOUTER JRA Batch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jra-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install engine
+        run: pip install pymupdf
+
+      - name: JRA connection test
+        run: |
+          python scouter_jra_batch.py --limit 1 --out batch_output > /tmp/jra-test.log 2>&1
+
+      - name: Check result
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("batch_output/report.json").read_text())
+          files = r["files"]
+          ok = [f for f in files if f["status"] == "candidate_review_required"]
+          print("PDF success:", len(ok))
+          print("Races:", sum(f["races"] for f in ok))
+          print("Results:", sum(f["rows"] for f in ok))
+          print("Review required before import")
+          assert len(ok) == 1, "Conversion failed"
+          PY
