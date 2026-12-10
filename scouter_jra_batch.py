@@ -35,13 +35,18 @@ def parse(path):
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
     else:rc='オープン' if 'オープン' in tail else ''
     if not rc:raise ValueError('race class')
-    rows=[];prev=''
+    rows=[];prev='';last_result_y=None
     for i,(y,fr) in enumerate(anchors,1):
      a=sorted([(x-off,yy,t) for x,yy,t in spans if abs(yy-y)<3.9 and off+20<=x<off+410])
      def get(lo,hi): return ''.join(t for x,yy,t in a if lo<=x<hi)
      name=compact(get(44,110));sa=get(110,122);sa=sa.strip(' ')
      if re.fullmatch(r'[\x00-\x1f]\d+',sa):sa='セ'+sa[1:]
      num=compact(get(26,35.8));weight=compact(get(132,138.5));jockey=compact(get(155,190.7));bw=compact(get(306,321.7));ch=compact(get(320,334));clock=compact(get(333,354.5));odds=compact(get(380,401.7))
+     # Excluded/scratched horses appear below the official runner count.
+     # Never infer exclusion from missing values alone.
+     if not odds and not re.search(r'\d+:',clock) and re.search(r'競走除外|出走取消|競走取消',compact(get(333,410))):
+      print(f'Excluded non-runner: {date} {venue} R{rno} #{num} {name}')
+      continue
      # The PDF sometimes substitutes a control glyph or omits 鮫.
      if re.fullmatch(r'[\x00-\x1f]?島克駿',jockey): jockey='鮫島克駿'
      if re.search(r'[\x00-\x1f\ufffd]',name+jockey):
@@ -55,16 +60,22 @@ def parse(path):
      elif '取消' in clock:rank='取消';clock=''
      elif '除外' in clock:rank='除外';clock=''
      elif '失格' in clock:rank='失格';clock=''
-     else:rank=str(i);prev=clock
+     elif '同着' in compact(get(354.5,380)):
+      if not rows or not rows[-1]['rank'].isdigit() or clock!=prev:raise ValueError(f'{rno} {name}: invalid dead heat')
+      rank=rows[-1]['rank']
+     else:rank=str(len(rows)+1);prev=clock
      if not re.fullmatch(r'[1-8]',fr) or not re.fullmatch(r'\d{1,2}',num) or not name or not re.fullmatch(r'[牡牝セ]\d+',sa) or not re.fullmatch(r'\d{2}(?:\.\d)?',weight) or not jockey or not re.fullmatch(r'\d+(?:\.\d+)',odds) or (rank.isdigit() and not re.fullmatch(r'\d+:\d{2}\.\d',clock)):raise ValueError(f'{rno} {i} {name!r} {sa!r} {num!r} {weight!r} {jockey!r} {clock!r} {odds!r}')
      rows.append(dict(zip(FIELDS,[date,venue,rno,rc,surface,dist[0].replace(',',''),turn,weather,going,rank,fr,num,name,sa,weight,jockey,clock,bw,chg,odds,'',str(len(anchors))])))
+     last_result_y=y
+    if not rows or last_result_y is None:raise ValueError(f'{rno} no runners')
+    for r in rows:r['field_size']=str(len(rows))
     # Official popularity is a special PDF glyph. Infer only where odds order is unambiguous.
     odds_counts=collections.Counter(float(r['odds']) for r in rows)
     for r in rows:
      o=float(r['odds']);r['popularity']=str(1+sum(v for k,v in odds_counts.items() if k<o)) if odds_counts[o]==1 else ''
     if len({r['number'] for r in rows})!=len(rows):raise ValueError('duplicate horse number')
     # Check the printed field size against the number of rows.
-    footer=clean(p.get_text('text',clip=fitz.Rect(off,anchors[-1][0]+2,off+410,min(p.rect.height,anchors[-1][0]+60))))
+    footer=clean(p.get_text('text',clip=fitz.Rect(off,last_result_y+2,off+410,min(p.rect.height,last_result_y+60))))
     sizes=re.findall(r'\((\d+)頭\)',footer)
     if not sizes or int(sizes[0])!=len(rows):raise ValueError(f'{rno} field size {sizes} != {len(rows)}')
     out+=rows
