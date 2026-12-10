@@ -128,5 +128,5 @@ def batch(args):
  print('Candidate rows',len(rows),'failed files',sum(x['status']=='failed' for x in report))
 if __name__=='__main__':
  ap=argparse.ArgumentParser();ap.add_argument('--limit',type=int,default=3);ap.add_argument('--offset',type=int,default=0);ap.add_argument('--out',default='batch_output');ap.add_argument('--local',nargs='*');args=ap.parse_args()
- if not 1<=args.limit<=20 or args.offset<0:ap.error('limit 1–20, nonnegative offset')
+ if not 1<=args.limit<=50 or args.offset<0:ap.error('limit 1–50, nonnegative offset')
  batch(args)
