@@ -33,7 +33,7 @@ def parse(path):
     if race_class:rc=race_class[0]
     elif '(L)' in tail:rc='リステッド'
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
-    elif (date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail:rc='オープン'
+    elif ((date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail) or ((date,venue,rno)==('2026-04-26','福島','11') and 'モルガナイトステークス' in tail) or ((date,venue,rno)==('2026-06-27','函館','11') and '青函ステークス' in tail) or ((date,venue,rno)==('2026-07-18','函館','11') and 'マリーンステークス' in tail):rc='オープン'
     else:rc='オープン' if 'オープン' in tail else ''
     if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
