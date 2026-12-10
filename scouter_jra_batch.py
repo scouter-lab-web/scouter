@@ -51,8 +51,9 @@ def parse(path):
       continue
      # The PDF sometimes substitutes a control glyph or omits 鮫.
      if re.fullmatch(r'[\x00-\x1f]?島克駿',jockey): jockey='鮫島克駿'
+     if re.fullmatch(r'[\x00-\x1f\ufffd]?島良太',jockey): jockey='鮫島良太'
      if re.search(r'[\x00-\x1f\ufffd]',name+jockey):
-      raise ValueError(f'{rno} {i}: unrecognized name glyph')
+      raise ValueError(f'{rno} {i}: unrecognized name glyph horse={name!r} jockey={jockey!r}')
      # body-weight and change may be emitted in one span
      bc=compact(get(306,333));bm=re.fullmatch(r'(\d{3})([+\-]\d+|±0|―|—|-)?',bc)
      if not bm:raise ValueError(f'{rno} {name}: body {bc!r}')
