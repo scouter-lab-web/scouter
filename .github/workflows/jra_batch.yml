@@ -52,3 +52,10 @@ jobs:
           assert len(r["files"]) == 10
           assert all(f["status"] == "candidate_review_required" for f in r["files"]), "Conversion failed"
           PY
+      - name: Upload JRA data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCOUTER-JRA-DATA
+          path: batch_output/
+          retention-days: 7
