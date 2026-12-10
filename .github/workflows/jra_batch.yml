@@ -22,8 +22,7 @@ jobs:
         run: pip install pymupdf
 
       - name: JRA connection test
-        run: python scouter_jra_batch.py --limit 100 --out batch_output > /tmp/jra-test.log 2>&1
-
+        run: python "scouter_jra_batch 3.py" --limit 100 --out batch_output > /tmp/jra-test.log 2>&1
       - name: Detailed diagnosis
         if: always()
         run: |
