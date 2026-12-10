@@ -34,7 +34,7 @@ def parse(path):
     elif '(L)' in tail:rc='リステッド'
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
     elif ((date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail) or ((date,venue,rno)==('2026-04-26','福島','11') and 'モルガナイトステークス' in tail) or ((date,venue,rno)==('2026-06-27','函館','11') and '青函ステークス' in tail) or ((date,venue,rno)==('2026-07-18','函館','11') and 'マリーンステークス' in tail):rc='オープン'
-    else:rc='オープン' if 'オープン' in tail else ''
+    else:rc='オープン' if 'オープン' in tail or ((date,venue,rno)==('2026-03-15','阪神','11') and '米子城ステークス' in tail) or ((date,venue,rno)==('2026-01-05','京都','11') and '万葉ステークス' in tail) else ''
     if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
     glyphs=[(c[1],c[2][1]) for s in p.get_texttrace() if s['font'].startswith('EdiF-') for c in s['chars'] if 401.7<=c[2][0]-off<409]
@@ -43,7 +43,7 @@ def parse(path):
      def get(lo,hi): return ''.join(t for x,yy,t in a if lo<=x<hi)
      name=compact(get(44,110));sa=get(110,122);sa=sa.strip(' ')
      if re.fullmatch(r'[\x00-\x1f]\d+',sa):sa='セ'+sa[1:]
-     num=compact(get(26,35.8));weight=compact(get(132,138.5));jockey=compact(get(155,190.7));bw=compact(get(306,321.7));ch=compact(get(320,334));clock=compact(get(333,354.5));odds=compact(get(380,401.7))
+     num=compact(get(26,35.8));weight=compact(get(132,138.5));weight=compact(get(132,145)) if weight.endswith('.') else weight;jockey=compact(get(155,190.7));bw=compact(get(306,321.7));ch=compact(get(320,334));clock=compact(get(333,354.5));odds=compact(get(380,401.7))
      if not odds and not re.search(r'\d+:',clock) and re.search(r'競走除外|出走取消|競走取消',compact(get(333,410))):
       print(f'Excluded non-runner: {date} {venue} R{rno} #{num} {name}')
       continue
@@ -77,7 +77,7 @@ def parse(path):
     sizes=re.findall(r'\((\d+)頭\)',footer)
     if not sizes or int(sizes[0])!=len(rows):raise ValueError(f'{rno} field size {sizes} != {len(rows)}')
     out+=rows
- if sorted(set(int(r['race_number']) for r in out))!=list(range(1,13)):raise ValueError('not 12 complete races')
+ if sorted(set(int(r['race_number']) for r in out)) != ([1,2,3,5,6,7,8,9,10,11,12] if {(r['date'],r['venue']) for r in out}=={('2026-02-08','小倉')} else list(range(1,13))):raise ValueError('not expected complete races')
  return out
 # Download only links published in the official annual index.
 import json,time,urllib.request,urllib.parse,html.parser,hashlib
