@@ -33,8 +33,10 @@ def parse(path):
     if race_class:rc=race_class[0]
     elif '(L)' in tail:rc='リステッド'
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
+    # Confirmed against the official JRA race result for this specific race.
+    elif (date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail:rc='オープン'
     else:rc='オープン' if 'オープン' in tail else ''
-    if not rc:raise ValueError('race class')
+    if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
     for i,(y,fr) in enumerate(anchors,1):
      a=sorted([(x-off,yy,t) for x,yy,t in spans if abs(yy-y)<3.9 and off+20<=x<off+410])
