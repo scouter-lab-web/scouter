@@ -37,7 +37,7 @@ def parse(path):
     else:rc='オープン' if 'オープン' in tail else ''
     if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
-    glyphs=[(c[1],c[2][1]) for s in p.get_texttrace() if s['font'].startswith('EdiF-DscmvGZ6jspj8L-') for c in s['chars'] if 401.7<=c[2][0]-off<409]
+    glyphs=[(c[1],c[2][1]) for s in p.get_texttrace() if s['font'].startswith('EdiF-') for c in s['chars'] if 401.7<=c[2][0]-off<409]
     for i,(y,fr) in enumerate(anchors,1):
      a=sorted([(x-off,yy,t) for x,yy,t in spans if abs(yy-y)<3.9 and off+20<=x<off+410])
      def get(lo,hi): return ''.join(t for x,yy,t in a if lo<=x<hi)
