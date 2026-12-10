@@ -70,7 +70,7 @@ def parse(path):
      last_result_y=y
     if not rows or last_result_y is None:raise ValueError(f'{rno} no runners')
     for r in rows:r['field_size']=str(len(rows))
-    if sorted(int(r['popularity']) for r in rows)!=list(range(1,len(rows)+1)):raise ValueError(f'{rno}: invalid popularity ranks')
+    if any(int(r['popularity']) != 1+sum(int(s['popularity'])<int(r['popularity']) for s in rows) or any(s['popularity']==r['popularity'] and float(s['odds'])!=float(r['odds']) for s in rows) for r in rows):raise ValueError(f'{rno}: invalid popularity ranks')
     if [float(r['odds']) for r in sorted(rows,key=lambda r:int(r['popularity']))]!=sorted(float(r['odds']) for r in rows):raise ValueError(f'{rno}: popularity and odds disagree')
     if len({r['number'] for r in rows})!=len(rows):raise ValueError('duplicate horse number')
     footer=clean(p.get_text('text',clip=fitz.Rect(off,last_result_y+2,off+410,min(p.rect.height,last_result_y+60))))
