@@ -22,7 +22,7 @@ jobs:
         run: pip install pymupdf
 
       - name: JRA connection test
-        run: python scouter_jra_batch.py --limit 3 --out batch_output > /tmp/jra-test.log 2>&1
+        run: python scouter_jra_batch.py --limit 10 --out batch_output > /tmp/jra-test.log 2>&1
 
       - name: Detailed diagnosis
         if: always()
@@ -49,6 +49,6 @@ jobs:
               print("REASON:", reason)
               print("RACES:", f.get("races", 0))
               print("RESULTS:", f.get("rows", 0))
-          assert len(r["files"]) == 3
+          assert len(r["files"]) == 10
           assert all(f["status"] == "candidate_review_required" for f in r["files"]), "Conversion failed"
           PY
