@@ -34,7 +34,7 @@ def parse(path):
     elif '(L)' in tail:rc='リステッド'
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
     elif ((date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail) or ((date,venue,rno)==('2026-04-26','福島','11') and 'モルガナイトステークス' in tail) or ((date,venue,rno)==('2026-06-27','函館','11') and '青函ステークス' in tail) or ((date,venue,rno)==('2026-07-18','函館','11') and 'マリーンステークス' in tail):rc='オープン'
-    else:rc='オープン' if 'オープン' in tail or ((date,venue,rno)==('2026-03-15','阪神','11') and '米子城ステークス' in tail) or ((date,venue,rno)==('2026-01-05','京都','11') and '万葉ステークス' in tail) else ''
+    else:rc='オープン' if 'オープン' in tail or any((date,venue,rno)==(d,v,n) and name in tail for d,v,n,name in (('2026-03-15','阪神','11','米子城ステークス'),('2026-01-05','京都','11','万葉ステークス'),('2026-01-17','中山','11','カーバンクルステークス'),('2026-05-24','新潟','11','韋駄天ステークス'),('2026-08-15','札幌','9','コスモス賞'),('2026-02-15','東京','10','バレンタインステークス'),('2026-07-05','福島','11','ジュライステークス'))) else ''
     if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
     glyphs=[(c[1],c[2][1]) for s in p.get_texttrace() if s['font'].startswith('EdiF-') for c in s['chars'] if 401.7<=c[2][0]-off<409]
