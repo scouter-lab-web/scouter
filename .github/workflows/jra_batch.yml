@@ -22,20 +22,33 @@ jobs:
         run: pip install pymupdf
 
       - name: JRA connection test
-        run: |
-          python scouter_jra_batch.py --limit 1 --out batch_output > /tmp/jra-test.log 2>&1
+        run: python scouter_jra_batch.py --limit 1 --out batch_output > /tmp/jra-test.log 2>&1
 
-      - name: Check result
+      - name: Detailed diagnosis
+        if: always()
         run: |
           python - <<'PY'
           import json
+          import re
           from pathlib import Path
-          r = json.loads(Path("batch_output/report.json").read_text())
-          files = r["files"]
-          ok = [f for f in files if f["status"] == "candidate_review_required"]
-          print("PDF success:", len(ok))
-          print("Races:", sum(f["races"] for f in ok))
-          print("Results:", sum(f["rows"] for f in ok))
-          print("Review required before import")
-          assert len(ok) == 1, "Conversion failed"
+          p = Path("batch_output/report.json")
+          if not p.exists():
+              print("ERROR: report.json missing")
+              raise SystemExit(1)
+          r = json.loads(p.read_text())
+          for f in r["files"]:
+              print("FILE:", f["file"])
+              print("STATUS:", f["status"])
+              reason = f.get("reason", "")
+              if reason.startswith("header:"):
+                  reason = "PDF header format mismatch"
+              elif ": body " in reason:
+                  reason = "Body weight format mismatch"
+              elif re.match(r"^\d+ \d+ ", reason):
+                  reason = "Horse row format mismatch"
+              print("REASON:", reason)
+              print("RACES:", f.get("races", 0))
+              print("RESULTS:", f.get("rows", 0))
+          assert len(r["files"]) == 1
+          assert all(f["status"] == "candidate_review_required" for f in r["files"]), "Conversion failed"
           PY
