@@ -54,7 +54,7 @@ def parse(path):
      bc=compact(get(306,333));bm=re.fullmatch(r'(\d{3})([+\-]\d+|±0|―|—|-)?',bc)
      if not bm:raise ValueError(f'{rno} {name}: body {bc!r}')
      bw,chg=bm.groups();chg={'±0':'0','―':'','—':'','-':''}.get(chg,chg or '').lstrip('+')
-     if clock=='〃':clock=prev
+     clock=prev if clock=='〃' else ('0:'+clock if re.fullmatch(r'[0-5]\d\.\d',clock) else clock)
      if '中止' in clock:rank='中止';clock=''
      elif '取消' in clock:rank='取消';clock=''
      elif '除外' in clock:rank='除外';clock=''
