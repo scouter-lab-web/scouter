@@ -33,28 +33,24 @@ def parse(path):
     if race_class:rc=race_class[0]
     elif '(L)' in tail:rc='リステッド'
     elif re.search(r'G[ⅠⅡⅢI]+',tail):rc=re.search(r'G[ⅠⅡⅢI]+',tail)[0]
-    # Confirmed against the official JRA race result for this specific race.
     elif (date,venue,rno)==('2026-04-11','福島','11') and '吾妻小富士ステークス' in tail:rc='オープン'
     else:rc='オープン' if 'オープン' in tail else ''
     if not rc:raise ValueError(f'race class: {date} {venue} R{rno} {tail[:160]!r}')
     rows=[];prev='';last_result_y=None
+    glyphs=[(c[1],c[2][1]) for s in p.get_texttrace() if s['font'].startswith('EdiF-DscmvGZ6jspj8L-') for c in s['chars'] if 401.7<=c[2][0]-off<409]
     for i,(y,fr) in enumerate(anchors,1):
      a=sorted([(x-off,yy,t) for x,yy,t in spans if abs(yy-y)<3.9 and off+20<=x<off+410])
      def get(lo,hi): return ''.join(t for x,yy,t in a if lo<=x<hi)
      name=compact(get(44,110));sa=get(110,122);sa=sa.strip(' ')
      if re.fullmatch(r'[\x00-\x1f]\d+',sa):sa='セ'+sa[1:]
      num=compact(get(26,35.8));weight=compact(get(132,138.5));jockey=compact(get(155,190.7));bw=compact(get(306,321.7));ch=compact(get(320,334));clock=compact(get(333,354.5));odds=compact(get(380,401.7))
-     # Excluded/scratched horses appear below the official runner count.
-     # Never infer exclusion from missing values alone.
      if not odds and not re.search(r'\d+:',clock) and re.search(r'競走除外|出走取消|競走取消',compact(get(333,410))):
       print(f'Excluded non-runner: {date} {venue} R{rno} #{num} {name}')
       continue
-     # The PDF sometimes substitutes a control glyph or omits 鮫.
      if re.fullmatch(r'[\x00-\x1f]?島克駿',jockey): jockey='鮫島克駿'
      if re.fullmatch(r'[\x00-\x1f\ufffd]?島良太',jockey): jockey='鮫島良太'
      if re.search(r'[\x00-\x1f\ufffd]',name+jockey):
       raise ValueError(f'{rno} {i}: unrecognized name glyph horse={name!r} jockey={jockey!r}')
-     # body-weight and change may be emitted in one span
      bc=compact(get(306,333));bm=re.fullmatch(r'(\d{3})([+\-]\d+|±0|―|—|-)?',bc)
      if not bm:raise ValueError(f'{rno} {name}: body {bc!r}')
      bw,chg=bm.groups();chg={'±0':'0','―':'','—':'','-':''}.get(chg,chg or '').lstrip('+')
@@ -68,25 +64,23 @@ def parse(path):
       rank=rows[-1]['rank']
      else:rank=str(len(rows)+1);prev=clock
      if not re.fullmatch(r'[1-8]',fr) or not re.fullmatch(r'\d{1,2}',num) or not name or not re.fullmatch(r'[牡牝セ]\d+',sa) or not re.fullmatch(r'\d{2}(?:\.\d)?',weight) or not jockey or not re.fullmatch(r'\d+(?:\.\d+)',odds) or (rank.isdigit() and not re.fullmatch(r'\d+:\d{2}\.\d',clock)):raise ValueError(f'{rno} {i} {name!r} {sa!r} {num!r} {weight!r} {jockey!r} {clock!r} {odds!r}')
-     rows.append(dict(zip(FIELDS,[date,venue,rno,rc,surface,dist[0].replace(',',''),turn,weather,going,rank,fr,num,name,sa,weight,jockey,clock,bw,chg,odds,'',str(len(anchors))])))
+     hits=[g for g,yy in glyphs if abs(yy-y)<3.9]
+     if len(hits)!=1:raise ValueError(f'{rno} #{num}: popularity glyph missing or ambiguous')
+     rows.append(dict(zip(FIELDS,[date,venue,rno,rc,surface,dist[0].replace(',',''),turn,weather,going,rank,fr,num,name,sa,weight,jockey,clock,bw,chg,odds,str(hits[0]),str(len(anchors))])))
      last_result_y=y
     if not rows or last_result_y is None:raise ValueError(f'{rno} no runners')
     for r in rows:r['field_size']=str(len(rows))
-    # Official popularity is a special PDF glyph. Infer only where odds order is unambiguous.
-    odds_counts=collections.Counter(float(r['odds']) for r in rows)
-    for r in rows:
-     o=float(r['odds']);r['popularity']=str(1+sum(v for k,v in odds_counts.items() if k<o)) if odds_counts[o]==1 else ''
+    if sorted(int(r['popularity']) for r in rows)!=list(range(1,len(rows)+1)):raise ValueError(f'{rno}: invalid popularity ranks')
+    if [float(r['odds']) for r in sorted(rows,key=lambda r:int(r['popularity']))]!=sorted(float(r['odds']) for r in rows):raise ValueError(f'{rno}: popularity and odds disagree')
     if len({r['number'] for r in rows})!=len(rows):raise ValueError('duplicate horse number')
-    # Check the printed field size against the number of rows.
     footer=clean(p.get_text('text',clip=fitz.Rect(off,last_result_y+2,off+410,min(p.rect.height,last_result_y+60))))
     sizes=re.findall(r'\((\d+)頭\)',footer)
     if not sizes or int(sizes[0])!=len(rows):raise ValueError(f'{rno} field size {sizes} != {len(rows)}')
     out+=rows
  if sorted(set(int(r['race_number']) for r in out))!=list(range(1,13)):raise ValueError('not 12 complete races')
  return out
-
-# Download only links published in the official annual index. Serial, small trial by default.
-import json, time, urllib.request, urllib.parse, html.parser, hashlib
+# Download only links published in the official annual index.
+import json,time,urllib.request,urllib.parse,html.parser,hashlib
 BASE='https://www.jra.go.jp/datafile/seiseki/report/2026.html'
 class Links(html.parser.HTMLParser):
  def __init__(self): super().__init__(); self.urls=set()
@@ -130,7 +124,7 @@ def batch(args):
   report.append(entry); print(entry)
  with (out/'candidate_REVIEW_REQUIRED.csv').open('w',encoding='utf-8-sig',newline='') as f:
   w=csv.DictWriter(f,fieldnames=FIELDS);w.writeheader();w.writerows(rows)
- (out/'report.json').write_text(json.dumps({'review_required':True,'notes':'Layout checks only. Official popularity, dead heats, scratched runners and other special cases require manual verification before import. Not a complete annual dataset.','files':report},ensure_ascii=False,indent=2),encoding='utf-8')
+ (out/'report.json').write_text(json.dumps({'review_required':True,'notes':'Layout and popularity glyph checks only. Manual verification required before import. Not a complete annual dataset.','files':report},ensure_ascii=False,indent=2),encoding='utf-8')
  print('Candidate rows',len(rows),'failed files',sum(x['status']=='failed' for x in report))
 if __name__=='__main__':
  ap=argparse.ArgumentParser();ap.add_argument('--limit',type=int,default=3);ap.add_argument('--offset',type=int,default=0);ap.add_argument('--out',default='batch_output');ap.add_argument('--local',nargs='*');args=ap.parse_args()
