@@ -45,7 +45,7 @@ jobs:
               elif ": body " in reason:
                   reason = "Body weight format mismatch"
               elif re.match(r"^\d+ \d+ ", reason):
-                  reason = "Horse row format mismatch"
+                  pass
               print("REASON:", reason)
               print("RACES:", f.get("races", 0))
               print("RESULTS:", f.get("rows", 0))
